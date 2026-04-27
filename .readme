@@ -1,0 +1,14 @@
+# 1 — Install dependencies
+pip install -r requirements.txt
+
+# 2 — Add your Groq API key
+cp .env.example .env
+# then edit .env and paste your key
+
+# 3 — Ingest your CSV into ChromaDB (run ONCE)
+python ingest.py
+# or with a custom path:
+python ingest.py --csv /path/to/clean_reviews.csv
+
+# 4 — Launch the app
+streamlit run app.py
