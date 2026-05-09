@@ -206,7 +206,14 @@ Includes:
 ---
 
 # 👨‍💻 Author
-
+Eman Hesham
+Doha Sayed
+Karima Mahmoud
+Fatma Salah
+Fatma Abdallah
+Noran Ali
 Naira Ibrahim
+
+آش
 
 AI / NLP / RAG Enthusiast
