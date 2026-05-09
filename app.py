@@ -12,18 +12,17 @@ them to the Groq LLM (llama-3.3-70b-versatile) for three tasks:
 
 Prerequisites
 -------------
-  1. Run  `python ingest.py`  to populate ChromaDB first.
-  2. Set  GROQ_API_KEY  in a `.env` file or as an environment variable.
-  3. Launch with  `streamlit run app.py`
+  1. Run `python ingest.py` to populate ChromaDB first.
+  2. Set GROQ_API_KEY in a `.env` file or as an environment variable.
+  3. Launch with `streamlit run app.py`
 
 Environment variables
 ---------------------
   GROQ_API_KEY   (required) your Groq API key
 """
 
+from json import encoder
 import os
-
-
 import time
 import chromadb
 import streamlit as st
@@ -31,9 +30,7 @@ from chromadb.config import Settings
 from dotenv import load_dotenv
 from groq import Groq, APIError, APIConnectionError, RateLimitError
 from sentence_transformers import SentenceTransformer
-
-
-import streamlit as st
+import joblib
 
 st.set_page_config(
     page_title="AI Product Advisor",
@@ -51,8 +48,10 @@ COLLECTION_NAME = os.getenv("COLLECTION_NAME", "product_reviews")
 EMBEDDING_MODEL    = "all-MiniLM-L6-v2"
 LLM_MODEL          = "llama-3.3-70b-versatile"
 TOP_K              = 15          # number of reviews to retrieve per query
-MAX_REVIEWS_TO_LLM = 15         # reviews forwarded to the LLM (≤ TOP_K)
-
+MAX_REVIEWS_TO_LLM = 15          # reviews forwarded to the LLM (≤ TOP_K)
+ML_MODEL_PATH = "best_ml_model.pkl"
+TFIDF_PATH = "tfidf_vectorizer.pkl"
+LABEL_ENCODER_PATH = "label_encoder.pkl"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Cached resource loaders  (Streamlit runs the app on every interaction;
@@ -82,6 +81,14 @@ def load_chroma_collection() -> chromadb.Collection:
             "Please run  `python ingest.py`  first to populate the vector store."
         )
     return client.get_collection(COLLECTION_NAME)
+
+
+@st.cache_resource
+def load_sentiment_assets():
+    model = joblib.load(ML_MODEL_PATH)
+    tfidf = joblib.load(TFIDF_PATH)
+    encoder = joblib.load(LABEL_ENCODER_PATH)
+    return model, tfidf, encoder
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -123,6 +130,13 @@ def retrieve_reviews(
         )
 
     return reviews
+
+
+def predict_sentiment(text, model, tfidf, encoder):
+    vec = tfidf.transform([text])
+    pred = model.predict(vec)
+    label = encoder.inverse_transform(pred)[0]
+    return label
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -275,6 +289,7 @@ Answer concisely:
 # ─────────────────────────────────────────────────────────────────────────────
 # Streamlit UI
 # ─────────────────────────────────────────────────────────────────────────────
+
 def render_header() -> None:
     st.title("🛍️ AI Product Advisor")
     st.caption(
@@ -381,7 +396,7 @@ def render_results(
     with st.expander(f"🔍 View {len(reviews)} retrieved reviews", expanded=False):
         for i, r in enumerate(reviews, start=1):
             sentiment_badge = ""
-            if r["sentiment"]:
+            if r.get("sentiment"):
                 colour = {
                     "positive": "🟢",
                     "negative": "🔴",
@@ -402,8 +417,6 @@ def render_results(
 
 def main() -> None:
     render_header()
-
-   
 
     # ── API key ───────────────────────────────────────────────────────────
     api_key = render_api_key_input()
@@ -452,6 +465,18 @@ def main() -> None:
 
         with st.spinner("🔍 Retrieving relevant reviews…"):
             reviews = retrieve_reviews(product_query, collection, embedding_model)
+        
+        # Fixed indentation for the following block
+        model, tfidf, encoder = load_sentiment_assets()
+
+        for r in reviews:
+            predicted = predict_sentiment(
+                r["text"],
+                model,
+                tfidf,
+                encoder
+            )
+            r["predicted_sentiment"] = predicted
 
         if not reviews:
             st.error(
@@ -512,3 +537,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    
